@@ -17,16 +17,18 @@ uint64_t gps2Utc(uint64_t gps_week, double gps_time)
                   LEAP_SECOND * 1000000ULL);
 }
 
-uint64_t gps2UtcWithMiilli(uint64_t gps_time)
+uint64_t gps2UtcWithMiilli(uint64_t gps_time, int gps_to_mission_offset_seconds)
 {
   // gps_time in milliseconds
-  return uint64_t(gps_time + 315964800000ULL - LEAP_SECOND * 1000ULL);
+  // Use signed arithmetic for negative GPS-to-UTC offsets. The caller validates
+  // the whole-second convention before writing any outputs.
+  return uint64_t(int64_t(gps_time) + 315964800000LL + int64_t(gps_to_mission_offset_seconds) * 1000LL);
 }
 
-double gps2UtcWithMilliDouble(double gps_time)
+double gps2UtcWithMilliDouble(double gps_time, int gps_to_mission_offset_seconds)
 {
   // gps_time in milliseconds as type double
-  return gps_time + 315964800000.0 - 18.0 * 1000.0;
+  return gps_time + 315964800000.0 + gps_to_mission_offset_seconds * 1000.0;
 }
 
 }  // namespace novatel_oem7_driver

@@ -3,6 +3,10 @@
 <!-- write an argument for launch_prefix -->
 <arg name="launch_prefix" default=""/>
 <arg name="input_bag_path" default=""/>
+<!-- Resolve from recorded TIME evidence using cpt7_update_live_header_time.py.
+     Direct callers must supply a verified value; never default legacy indoor
+     recordings to GPS-18. This is a time convention, not a latency correction. -->
+<arg name="gps_to_mission_offset_seconds"/>
 
 
   <!-- Main Node -->
@@ -11,6 +15,7 @@
         launch-prefix="$(arg launch_prefix)"
         required="true">
       <param name="inputBagPath" value="$(arg input_bag_path)"/>
+      <param name="gpsToMissionOffsetSeconds" type="int" value="$(arg gps_to_mission_offset_seconds)"/>
       <!-- Output rosbag path parameter is depcreated. It is automatically generated as the inputbag with _post_processed.bag extension -->
       <!-- <param name="outputBagName" value="inputBag_corrected.bag"/> -->
 

@@ -1,6 +1,7 @@
 #include "novatel_oem7_driver/replayer.hpp"
 #include <ros/ros.h>
 #include <cstdlib>
+#include <stdexcept>
 #include <rosbag/view.h>
 #include <rosbag/bag.h>
 #include <csignal>
@@ -103,6 +104,15 @@ bool RosbagRangeDataProcessorRos::createOutputDirectory()
 
 void RosbagRangeDataProcessorRos::initCommonRosStuff()
 {
+  // The Python entry point validates TIME/CORRIMU for this recording. A blind
+  // GPS-18 conversion recreates the historical 36 s indoor error. Require an
+  // explicit decision even for direct roslaunch use; do not infer it from an
+  // indoor/outdoor label or absorb publication latency into acquisition time.
+  if (!nh_->getParam("gpsToMissionOffsetSeconds", gpsToMissionOffsetSeconds_) ||
+      gpsToMissionOffsetSeconds_ <= -86400 || gpsToMissionOffsetSeconds_ >= 86400)
+  {
+    throw std::invalid_argument("Provide a verified whole-second gpsToMissionOffsetSeconds via the CPT7 runner");
+  }
   inputRosbagName_ = nh_->param<std::string>("inputBagPath", "");
   outputRosbagName_ = inputRosbagName_;
 
@@ -513,7 +523,7 @@ bool RosbagRangeDataProcessorRos::associateAndWriteOdometryMsgs()
     lastInspvaTime_ = inspvaMsg.header.stamp;
 
     const int64_t totalMsec = GPSTimeToMsec(inspvaMsg.nov_header);
-    uint64_t gpsTimeMilli = gps2UtcWithMiilli(totalMsec);
+    uint64_t gpsTimeMilli = gps2UtcWithMiilli(totalMsec, gpsToMissionOffsetSeconds_);
 
     std::chrono::time_point<std::chrono::steady_clock, std::chrono::milliseconds> timePoint(
         std::chrono::milliseconds{ gpsTimeMilli });
@@ -526,7 +536,7 @@ bool RosbagRangeDataProcessorRos::associateAndWriteOdometryMsgs()
 
     ros::Duration conversionDiff = ros_utc_time - inspvaMsg.header.stamp;
 
-    if (conversionDiff.toSec() > 0.1)
+    if (std::fabs(conversionDiff.toSec()) > 0.45)
     {
       ROS_ERROR_STREAM(
           "BIG DIFFERENCE BETWEEN CONVERTED ROS TIME AND ORIGINAL RECEIVED TIME. INSVPA TIME CONVERSION MIGHT BE "
@@ -729,7 +739,7 @@ bool RosbagRangeDataProcessorRos::associateAndWriteGPSmsgs()
 
     // Differently gps_common provides gps time as float64 seconds.
     double gpsTimeAsMilliSeconds = gpsCommonMsg.time * 1000.0;
-    double gpsTimeMilli = gps2UtcWithMilliDouble(gpsTimeAsMilliSeconds);
+    double gpsTimeMilli = gps2UtcWithMilliDouble(gpsTimeAsMilliSeconds, gpsToMissionOffsetSeconds_);
 
     // Make it nanoseconds with uint64_t
     uint64_t gpsTimeMilliNSEC = gpsTimeMilli * 1000000ULL;
@@ -770,7 +780,10 @@ bool RosbagRangeDataProcessorRos::associateAndWriteIMUmsgs()
   // The msgs are at 100hz ~ 10ms between msgs.
   uint64_t allowedReceivedTimeDifference = 5;                 // 5 ms
   uint64_t allowedTimeDifferenceBetweenConsecutiveMsgs = 15;  // 15 ms
-  double allowedConvertedTimeDifference = 0.1;                // 100 ms
+  // The selected clock resolver allows up to 450 ms delivery delay; indoor
+  // CORRIMU logs can arrive ~225 ms after their receiver time. This comparison
+  // diagnoses the time convention; it does not subtract delivery latency.
+  double allowedConvertedTimeDifference = 0.45;
 
   // If the queue is empty, return false.
   if (corrIMUquque_.empty() || rosIMUQueue_.empty())
@@ -918,11 +931,12 @@ bool RosbagRangeDataProcessorRos::associateAndWriteIMUmsgs()
     lastcorrIMUTime_ = corrIMU.header.stamp;
 
     ///////////////////////////////////////////////////////////////////
-    // GPS is ahead of UTC by 18 seconds, due to leap seconds.
+    // Apply the same verified convention to IMU, GNSS, odometry and TF outputs.
+    // Keep raw NovAtel GPS fields unchanged as receiver-domain provenance.
     ///////////////////////////////////////////////////////////////////
     ///////////////////////////////////////////////////////////////////
     const int64_t totalMsec = GPSTimeToMsec(corrIMU.nov_header);
-    uint64_t gpsTimeMilli = gps2UtcWithMiilli(totalMsec);
+    uint64_t gpsTimeMilli = gps2UtcWithMiilli(totalMsec, gpsToMissionOffsetSeconds_);
 
     std::chrono::time_point<std::chrono::steady_clock, std::chrono::milliseconds> timePoint(
         std::chrono::milliseconds{ gpsTimeMilli });
@@ -939,7 +953,7 @@ bool RosbagRangeDataProcessorRos::associateAndWriteIMUmsgs()
 
     ros::Duration conversionDiff = ros_utc_time - corrIMU.header.stamp;
 
-    if (conversionDiff.toSec() > allowedConvertedTimeDifference)
+    if (std::fabs(conversionDiff.toSec()) > allowedConvertedTimeDifference)
     {
       ROS_ERROR_STREAM(
           "BIG DIFFERENCE BETWEEN CONVERTED ROS TIME AND ORIGINAL RECEIVED TIME. GPS TIME CONVERSION MIGHT BE FAULTY : "

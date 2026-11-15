@@ -11,7 +11,16 @@ int main(int argc, char* argv[0])
   std::shared_ptr<RosbagRangeDataProcessorRos> rosbagRangeDataProcessorRos;
   // Write me a nice function that checks if parameters exist in the rosparam server.
   rosbagRangeDataProcessorRos = std::make_shared<RosbagRangeDataProcessorRos>(nh);
-  rosbagRangeDataProcessorRos->initialize();
+  try
+  {
+    rosbagRangeDataProcessorRos->initialize();
+  }
+  catch (const std::exception& error)
+  {
+    ROS_FATAL_STREAM("CPT7 replay initialization failed: " << error.what());
+    ros::shutdown();
+    return 1;
+  }
 
   ros::shutdown();
   return 0;

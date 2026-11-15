@@ -78,6 +78,9 @@ private:
   std::string outputRosbagName_;
   std::string rosbagOutFullname_;
   std::string rosbagOutFullnameTF_;
+  // Supplied by the post-processing clock resolver, not inferred from latency.
+  // -18 for valid contemporary GPS/UTC; +18 for verified legacy indoor data.
+  int gpsToMissionOffsetSeconds_ = -18;
   std::queue<sensor_msgs::Imu> rosIMUQueue_;
   std::queue<novatel_oem7_msgs::CORRIMU> corrIMUquque_;
 
